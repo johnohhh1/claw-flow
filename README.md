@@ -6,9 +6,9 @@ Route tasks to the cheapest capable AI model. Decompose complex work
 across specialized agents. Track everything in a shared blackboard.
 
 ```
-Telegram/Web ──> OpenClaw Gateway
+Any Channel ──> OpenClaw Gateway
                      │
-                     └── Red (orchestrator)
+                     └── Your Agent (orchestrator)
                            │
                            └── Claw-Flow Router
                                  ├── Tier 0: Local Ollama (free, fast)
@@ -22,17 +22,17 @@ Running everything through a premium model is expensive and slow.
 Most tasks don't need it. Claw-Flow classifies each task and routes
 to the cheapest tier that can handle it:
 
-- **Simple extraction** → local Ollama ($0, <2s)
-- **Summarization** → budget cloud (cheap, 3-8s)
-- **Complex reasoning** → premium API (expensive, best quality)
-- **Red team recon** → local ONLY (no cloud telemetry, OPSEC)
+- **Simple extraction / Q&A** → local Ollama ($0, <2s)
+- **Summarization / drafting** → budget cloud (cheap, 3-8s)
+- **Complex reasoning / code gen** → premium API (expensive, best quality)
+- **Sensitive / OPSEC work** → local ONLY (no cloud telemetry)
 
 ## ⚠️ Read Before Deploying
 
 **This tool has full shell access and stores config in plaintext.**
 
 Read [SECURITY.md](SECURITY.md) before deploying. Seriously.
-It was built for a single-operator box behind Tailscale.
+It was built for single-operator use behind Tailscale.
 If you're on a shared machine or public server, harden first.
 
 ## Quick Start
@@ -67,30 +67,34 @@ claw-flow status
 ### Route a task
 ```bash
 # Auto-classify and dispatch
-claw-flow route "Summarize the HotSchedules log from yesterday"
+claw-flow route "Summarize the meeting notes from yesterday"
 
 # Force a specific tier
-claw-flow route "Parse Allen's P6 feedback" --tier 2
+claw-flow route "Analyze the authentication bypass in the login flow" --tier 2
 
-# See what tier a task would get
+# See what tier a task would get without dispatching
 claw-flow classify "What day is it"
 # → Tier: 0 — Local (Ollama)
+
+claw-flow classify "Write a Python FastAPI endpoint for user auth"
+# → Tier: 2 — Premium (Codex/Claude)
 ```
 
 ### Swarm decomposition
 ```bash
-# Auto-decompose a complex task into subtasks
-claw-flow swarm "Build a KPI dashboard with sales and labor charts"
-# 🧠 Asking kimi-k2.5:cloud to decompose...
+# Auto-decompose a complex task across your agents
+claw-flow swarm "Build a dashboard with user analytics and real-time charts"
+# 🧠 Asking model to decompose...
 # 📦 Got 3 subtasks:
-#   ├── [T0:local] Research KPI methodology → research
+#   ├── [T0:local] Research analytics methodology → research
 #   ├── [T2:premium] Implement API endpoints → backend-eng
 #   ├── [T2:premium] Build dashboard UI → frontend-qa
 ```
 
 ### Shared memory
 ```bash
-claw-flow memory set "p6-deadline" "Due Thursday 5pm CT" main "deadlines"
+# Store state that any agent can read
+claw-flow memory set "deploy-target" "staging-east-1" main "infra"
 claw-flow memory list
 claw-flow memory sync    # Write to OpenClaw's MEMORY.md
 ```
@@ -114,14 +118,57 @@ claw-flow version
 
 | Tier | Provider | Cost | Latency | Use For |
 |------|----------|------|---------|---------|
-| 0 | Local Ollama | Free | <2s | Classification, extraction, template fill, recon |
+| 0 | Local Ollama | Free | <2s | Classification, extraction, template fill, OPSEC tasks |
 | 1 | Cloud Budget | Low | 3-8s | Summarization, drafting, code review |
-| 2 | Premium API | High | 5-15s | Complex reasoning, security analysis, vision |
+| 2 | Premium API | High | 5-15s | Complex reasoning, security analysis, code gen, vision |
 
 The classifier uses keyword matching, complexity signals, and
-input length to pick the cheapest capable tier. Tasks matching
-`always_tier2` keywords (configurable) skip classification.
-Tasks matching `always_local` never leave your machine.
+input length to pick the cheapest capable tier. Configure
+`always_tier2` and `always_local` keyword lists in `config.json`
+to match your workflow. Tasks matching `always_local` never
+leave your machine.
+
+## Use Cases
+
+Claw-Flow is a general-purpose routing layer. Some examples:
+
+- **Dev workflows** — Route code gen to premium, linting to local, PR summaries to budget
+- **Red team / security** — Keep recon on local (OPSEC), analysis on premium
+- **Ops automation** — Triage emails locally, escalate complex parsing to cloud
+- **Research** — Decompose a literature review across agents, each hitting the right model
+- **Content pipelines** — Draft with budget, refine with premium, publish locally
+- **IoT / edge** — Route from low-power devices through tiered inference
+
+## Configuration
+
+All routing behavior is controlled by `config.json`. Key sections:
+
+- **`router.always_tier2`** — Keywords that always route to premium
+  (e.g., `"security"`, `"compliance"`, `"vulnerability"`)
+- **`router.always_local`** — Keywords that never leave your machine
+  (e.g., `"recon"`, `"enumerate"`, `"fingerprint"`)
+- **`models.tier0/1/2`** — Provider, URL, model list, timeouts per tier
+- **`swarm.agents`** — Default tier and preferred models per agent
+- **`swarm.auto_escalate_on_timeout`** — Auto-bump tier on stalls
+
+See `config.json.example` for the full template.
+
+## Integration with Other Skills
+
+Source the router in any OpenClaw skill:
+
+```bash
+source ~/.openclaw/skills/claw-flow/router.sh
+
+# Route with auto-classification
+result=$(claw_route "your task here" --tier auto)
+
+# Force a tier
+result=$(claw_route "sensitive recon task" --tier 0 --agent research)
+
+# Pipe through stdin
+echo "summarize this doc" | claw_route_stdin --tier 1
+```
 
 ## File Structure
 
@@ -142,35 +189,6 @@ Tasks matching `always_local` never leave your machine.
     ├── dispatch.sh       # Model API dispatcher + blackboard logging
     ├── memory-bridge.sh  # Shared state CRUD + MEMORY.md sync
     └── monitor.sh        # Status, stats, stall detection
-```
-
-## Integration with Other Skills
-
-### Daily Brief (included)
-
-A routed version of the daily brief is at:
-`~/.openclaw/skills/daily-brief/brief-routed.sh`
-
-It generates a **routing manifest** that tells Red which tier to use
-for each brief section:
-- Calendar → T0 (structured data, local)
-- HotSchedules logs → T1 (extraction, budget cloud)
-- Allen Woods emails → T2 (always premium, highest urgency)
-- Attachments → T2 (vision models required)
-
-### Custom Skills
-
-Source the router in any OpenClaw skill:
-
-```bash
-# In your skill's script:
-source ~/.openclaw/skills/claw-flow/router.sh
-
-# Route with auto-classification
-result=$(claw_route "your task here" --tier auto)
-
-# Or force a tier
-result=$(claw_route "sensitive task" --tier 0 --agent research)
 ```
 
 ## Dependencies
@@ -197,5 +215,3 @@ MIT
 ## Author
 
 JohnO ([@johnohhh1](https://github.com/johnohhh1))
-
-Built on Parrot OS with Claude. Tested in production at Chili's #605.
