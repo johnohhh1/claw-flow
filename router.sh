@@ -2,7 +2,7 @@
 # router.sh — Source-able routing wrapper for other OpenClaw skills
 # Usage in other skills:
 #   source ~/.openclaw/skills/claw-flow/router.sh
-#   result=$(claw_route "parse Allen's email about P6" --tier auto)
+#   result=$(claw_route "analyze the security report" --tier auto)
 #   result=$(claw_route "classify this sender" --tier 0)
 
 CLAW_FLOW_DIR="${CLAW_FLOW_DIR:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)}"
