@@ -1,0 +1,73 @@
+{
+  "router": {
+    "default_tier": 1,
+    "always_tier2": [
+      "security",
+      "compliance",
+      "vulnerability"
+    ],
+    "always_local": [
+      "recon",
+      "classification",
+      "template_fill"
+    ],
+    "escalation_enabled": true,
+    "max_escalations": 2,
+    "quality_threshold": 0.6
+  },
+  "models": {
+    "tier0": {
+      "provider": "ollama",
+      "base_url": "http://127.0.0.1:11434",
+      "models": ["llama3.3:8b", "qwen2.5:7b"],
+      "timeout_ms": 30000,
+      "max_tokens": 2048
+    },
+    "tier1": {
+      "provider": "ollama-cloud",
+      "base_url": "http://127.0.0.1:11434",
+      "models": ["YOUR_CLOUD_MODEL:cloud"],
+      "timeout_ms": 60000,
+      "max_tokens": 8192
+    },
+    "tier2": {
+      "provider": "openai-codex",
+      "models": ["gpt-4o"],
+      "timeout_ms": 120000,
+      "max_tokens": 16384,
+      "fallback_provider": "anthropic",
+      "fallback_models": ["claude-sonnet-4-6"]
+    }
+  },
+  "blackboard": {
+    "db_path": "REPLACE_WITH_ABSOLUTE_PATH/blackboard.db",
+    "sync_to_memory": true,
+    "memory_md_path": "REPLACE_WITH_ABSOLUTE_PATH/MEMORY.md",
+    "retention_days": 30,
+    "max_shared_state_entries": 500
+  },
+  "swarm": {
+    "max_concurrent_agents": 4,
+    "task_timeout_ms": 300000,
+    "auto_escalate_on_timeout": true,
+    "agents": {
+      "backend-eng": {
+        "default_tier": 2,
+        "preferred_models": ["openai-codex/gpt-4o"]
+      },
+      "frontend-qa": {
+        "default_tier": 1,
+        "preferred_models": ["ollama/YOUR_CLOUD_MODEL:cloud"]
+      },
+      "research": {
+        "default_tier": 2,
+        "preferred_models": ["openai-codex/gpt-4o"]
+      }
+    }
+  },
+  "logging": {
+    "routing_log": true,
+    "verbose": false,
+    "log_file": "REPLACE_WITH_ABSOLUTE_PATH/claw-flow.log"
+  }
+}

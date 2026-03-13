@@ -1,0 +1,19 @@
+# Claw-Flow .gitignore
+
+# Real config with API keys — NEVER commit this
+config.json
+
+# Runtime database — contains task content and model responses
+blackboard.db
+
+# Log files
+claw-flow.log
+*.log
+
+# Backup files
+*.bak
+*.bak.*
+
+# OS junk
+.DS_Store
+Thumbs.db
