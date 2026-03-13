@@ -146,6 +146,20 @@ Tasks matching `always_local` never leave your machine.
 
 ## Integration with Other Skills
 
+### Daily Brief (included)
+
+A routed version of the daily brief is at:
+`~/.openclaw/skills/daily-brief/brief-routed.sh`
+
+It generates a **routing manifest** that tells Red which tier to use
+for each brief section:
+- Calendar → T0 (structured data, local)
+- HotSchedules logs → T1 (extraction, budget cloud)
+- Allen Woods emails → T2 (always premium, highest urgency)
+- Attachments → T2 (vision models required)
+
+### Custom Skills
+
 Source the router in any OpenClaw skill:
 
 ```bash
