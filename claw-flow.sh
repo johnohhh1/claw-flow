@@ -17,7 +17,7 @@
 set -euo pipefail
 
 SKILL_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
-VERSION="0.1.0"
+VERSION="0.2.0"
 
 # Source libs
 source "${SKILL_DIR}/lib/classify.sh"
@@ -26,6 +26,7 @@ source "${SKILL_DIR}/lib/memory-bridge.sh"
 source "${SKILL_DIR}/lib/monitor.sh"
 source "${SKILL_DIR}/lib/topologies.sh"
 source "${SKILL_DIR}/lib/consensus.sh"
+source "${SKILL_DIR}/lib/learner.sh"
 source "${SKILL_DIR}/router.sh"
 
 show_banner() {
@@ -52,6 +53,9 @@ show_help() {
     echo "Analytics:"
     echo "  stats                  Detailed routing statistics"
     echo "  log [count]            Recent routing decisions (default: 20)"
+    echo "  learn                  Analyze routing history for improvements"
+    echo "  learn --apply          Auto-add suggested keywords to config"
+    echo "  learn --report         Generate routing efficiency report"
     echo ""
     echo "Memory:"
     echo "  memory set <k> <v>     Set shared state key"
@@ -337,6 +341,13 @@ case "$cmd" in
         ;;
     log)
         show_log "${1:-20}"
+        ;;
+    learn)
+        case "${1:-}" in
+            --apply)  learn_apply ;;
+            --report) learn_report ;;
+            *)        learn_analyze ;;
+        esac
         ;;
     memory)
         subcmd="${1:-help}"
