@@ -8,6 +8,25 @@ SKILL_DIR="${SKILL_DIR:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..
 CONFIG="${SKILL_DIR}/config.json"
 DB="${SKILL_DIR}/blackboard.db"
 
+# Map agent type to closest available agent if not configured
+resolve_agent() {
+    local agent="$1"
+    # Check if agent exists in config
+    if jq -e ".swarm.agents[\"$agent\"]" "$CONFIG" >/dev/null 2>&1; then
+        echo "$agent"
+        return
+    fi
+    # Fallback mappings for unconfigured agent types
+    case "$agent" in
+        architect)   echo "research" ;;
+        tester)      echo "frontend-qa" ;;
+        reviewer)    echo "research" ;;
+        optimizer)   echo "backend-eng" ;;
+        documenter)  echo "frontend-qa" ;;
+        *)           echo "backend-eng" ;;
+    esac
+}
+
 # Generate a task ID
 gen_task_id() {
     echo "task-$(date +%Y%m%d-%H%M%S)-$(head -c 4 /dev/urandom | xxd -p)"

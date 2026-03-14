@@ -133,10 +133,15 @@ Break this task into 2-6 atomic subtasks. For each subtask, assign ONE agent.
 Available agents:
 - backend-eng: API routes, database, server logic, DevOps, scripting
 - frontend-qa: UI components, CSS, accessibility, testing, docs
-- research: Investigation, data analysis, complex problem solving
+- research: Investigation, data analysis, complex reasoning
+- architect: System design, component relationships, tech decisions
+- tester: Test creation, validation, coverage, edge cases
+- reviewer: Code review, PR quality, best practices enforcement
+- optimizer: Performance analysis, bottleneck detection, refactoring
+- documenter: Documentation, READMEs, API docs, runbooks, comments
 
 Respond ONLY with a JSON array. No explanation. Example:
-[{\"title\":\"Design the API schema\",\"agent\":\"research\"},{\"title\":\"Implement endpoints\",\"agent\":\"backend-eng\"},{\"title\":\"Build the dashboard UI\",\"agent\":\"frontend-qa\"}]
+[{\"title\":\"Design the system architecture\",\"agent\":\"architect\"},{\"title\":\"Implement API endpoints\",\"agent\":\"backend-eng\"},{\"title\":\"Write unit tests\",\"agent\":\"tester\"},{\"title\":\"Write API documentation\",\"agent\":\"documenter\"}]
 
 Task to decompose: ${task}"
 

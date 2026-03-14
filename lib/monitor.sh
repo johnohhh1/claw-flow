@@ -8,6 +8,21 @@ SKILL_DIR="${SKILL_DIR:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/..
 CONFIG="${SKILL_DIR}/config.json"
 DB="${SKILL_DIR}/blackboard.db"
 
+# Agent type icons
+agent_icon() {
+    case "$1" in
+        backend-eng)  echo "⚙️" ;;
+        frontend-qa)  echo "🎨" ;;
+        research)     echo "🔍" ;;
+        architect)    echo "🏗️" ;;
+        tester)       echo "🧪" ;;
+        reviewer)     echo "👁️" ;;
+        optimizer)    echo "⚡" ;;
+        documenter)   echo "📝" ;;
+        *)            echo "🤖" ;;
+    esac
+}
+
 # Check if blackboard exists
 check_db() {
     if [[ ! -f "$DB" ]]; then
@@ -53,7 +68,9 @@ show_status() {
             else
                 age_str="${age}s"
             fi
-            echo "  ├── [T${tier}] ${title:0:50} → ${agent} (${age_str})"
+            local icon
+            icon=$(agent_icon "$agent")
+            echo "  ├── [T${tier}] ${title:0:50} → ${icon} ${agent} (${age_str})"
         done <<< "$active"
         echo ""
     fi

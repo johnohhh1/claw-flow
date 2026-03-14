@@ -62,6 +62,26 @@
       "research": {
         "default_tier": 2,
         "preferred_models": ["openai-codex/gpt-4o"]
+      },
+      "architect": {
+        "default_tier": 2,
+        "preferred_models": ["openai-codex/gpt-4o"]
+      },
+      "tester": {
+        "default_tier": 1,
+        "preferred_models": ["ollama/YOUR_CLOUD_MODEL:cloud"]
+      },
+      "reviewer": {
+        "default_tier": 2,
+        "preferred_models": ["openai-codex/gpt-4o"]
+      },
+      "optimizer": {
+        "default_tier": 1,
+        "preferred_models": ["ollama/YOUR_CLOUD_MODEL:cloud"]
+      },
+      "documenter": {
+        "default_tier": 1,
+        "preferred_models": ["ollama/YOUR_CLOUD_MODEL:cloud"]
       }
     }
   },
