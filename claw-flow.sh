@@ -25,6 +25,7 @@ source "${SKILL_DIR}/lib/dispatch.sh"
 source "${SKILL_DIR}/lib/memory-bridge.sh"
 source "${SKILL_DIR}/lib/monitor.sh"
 source "${SKILL_DIR}/lib/topologies.sh"
+source "${SKILL_DIR}/lib/consensus.sh"
 source "${SKILL_DIR}/router.sh"
 
 show_banner() {
@@ -38,7 +39,7 @@ show_help() {
     echo "Usage: claw-flow <command> [args]"
     echo ""
     echo "Routing:"
-    echo "  route <task> [--tier auto|0|1|2] [--agent name]"
+    echo "  route <task> [--tier auto|0|1|2] [--agent name] [--consensus]"
     echo "                         Route a task to optimal model backend"
     echo "  classify <task>        Show which tier a task would route to"
     echo ""

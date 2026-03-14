@@ -20,20 +20,29 @@ claw_route() {
     local tier="auto"
     local agent="main"
     local context=""
+    local use_consensus=false
 
     # Parse optional flags
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            --tier)   tier="$2"; shift 2 ;;
-            --agent)  agent="$2"; shift 2 ;;
-            --context) context="$2"; shift 2 ;;
+            --tier)      tier="$2"; shift 2 ;;
+            --agent)     agent="$2"; shift 2 ;;
+            --context)   context="$2"; shift 2 ;;
+            --consensus) use_consensus=true; shift ;;
             *) echo "Unknown flag: $1" >&2; shift ;;
         esac
     done
 
     # Auto-classify if tier not specified
     if [[ "$tier" == "auto" ]]; then
-        tier=$(classify_task "$task_text" "$context")
+        # Check if consensus is enabled globally or via flag
+        local consensus_enabled
+        consensus_enabled=$(jq -r '.router.consensus_enabled // false' "$config" 2>/dev/null)
+        if [[ "$use_consensus" == "true" || "$consensus_enabled" == "true" ]]; then
+            tier=$(consensus_classify "$task_text")
+        else
+            tier=$(classify_task "$task_text" "$context")
+        fi
     fi
 
     # Validate tier
