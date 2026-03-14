@@ -85,10 +85,20 @@ claw-flow classify "Write a Python FastAPI endpoint for user auth"
 # Auto-decompose a complex task across your agents
 claw-flow swarm "Build a dashboard with user analytics and real-time charts"
 # 🧠 Asking model to decompose...
-# 📦 Got 3 subtasks:
-#   ├── [T0:local] Research analytics methodology → research
+# 📦 Got 4 subtasks:
+#   ├── [T2:premium] Design system architecture → architect
 #   ├── [T2:premium] Implement API endpoints → backend-eng
-#   ├── [T2:premium] Build dashboard UI → frontend-qa
+#   ├── [T1:cloud] Build dashboard UI → frontend-qa
+#   ├── [T1:cloud] Write API documentation → documenter
+
+# Sequential pipeline — each step feeds the next
+claw-flow swarm "Research OAuth2 then implement it then write tests" --topology ring
+
+# Parallel A/B — all agents tackle the same task, results compared
+claw-flow swarm "Design the best landing page" --topology mesh
+
+# Hub-spoke — independent workers, one coordinator merges results
+claw-flow swarm "Build a REST API with frontend and docs" --topology star
 ```
 
 ### Shared memory
@@ -97,6 +107,20 @@ claw-flow swarm "Build a dashboard with user analytics and real-time charts"
 claw-flow memory set "deploy-target" "staging-east-1" main "infra"
 claw-flow memory list
 claw-flow memory sync    # Write to OpenClaw's MEMORY.md
+```
+
+### Consensus routing
+```bash
+# Multi-model voting on tier classification (heuristic + 2 models vote)
+claw-flow route "ambiguous task" --tier auto --consensus
+# 🗳️  Vote: heuristic=1, kimi-k2.5:cloud=1, glm-5:cloud=1 → Tier 1
+```
+
+### Learning from history
+```bash
+claw-flow learn            # Analyze routing patterns, suggest keyword improvements
+claw-flow learn --apply    # Auto-add suggested keywords to config.json
+claw-flow learn --report   # Generate routing-report.md with full stats
 ```
 
 ### Monitoring
@@ -148,7 +172,9 @@ All routing behavior is controlled by `config.json`. Key sections:
 - **`router.always_local`** — Keywords that never leave your machine
   (e.g., `"recon"`, `"enumerate"`, `"fingerprint"`)
 - **`models.tier0/1/2`** — Provider, URL, model list, timeouts per tier
-- **`swarm.agents`** — Default tier and preferred models per agent
+- **`router.consensus_enabled`** — Enable multi-model voting globally
+- **`router.consensus_models`** — Models used for consensus voting
+- **`swarm.agents`** — Default tier and preferred models per agent (8 types)
 - **`swarm.auto_escalate_on_timeout`** — Auto-bump tier on stalls
 
 See `config.json.example` for the full template.
@@ -179,16 +205,19 @@ echo "summarize this doc" | claw_route_stdin --tier 1
 ├── SECURITY.md           # Security assessment — read this
 ├── config.json           # Model tiers, routing rules, swarm settings
 ├── config.json.example   # Template config (no real keys)
-├── claw-flow.sh          # Main CLI (12 commands)
+├── claw-flow.sh          # Main CLI (15 commands)
 ├── router.sh             # Source-able wrapper for other skills
-├── init-blackboard.sh    # SQLite schema initializer
+├── init-blackboard.sh    # SQLite schema + migrations
 ├── blackboard.db         # Task/routing/memory database (created by init)
 ├── claw-flow.log         # Routing decision log
 └── lib/
     ├── classify.sh       # Task → tier classification heuristics
-    ├── dispatch.sh       # Model API dispatcher + blackboard logging
+    ├── consensus.sh      # Multi-model voting for ambiguous routing
+    ├── dispatch.sh       # Model API dispatcher + agent fallback mapping
+    ├── learner.sh        # Routing history analysis + keyword suggestions
     ├── memory-bridge.sh  # Shared state CRUD + MEMORY.md sync
-    └── monitor.sh        # Status, stats, stall detection
+    ├── monitor.sh        # Status, stats, stall detection + agent icons
+    └── topologies.sh     # Swarm topologies (ring, mesh, star)
 ```
 
 ## Dependencies

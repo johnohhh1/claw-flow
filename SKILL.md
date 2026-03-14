@@ -82,13 +82,30 @@ If a Tier 0/1 response fails or looks incomplete:
 Orchestrator Agent
  └── claw-flow router
       ├── Task Decomposer (breaks work into steps)
-      ├── Agent Dispatcher (assigns to subagents)
+      ├── Topology Engine (hierarchical/ring/mesh/star)
+      ├── Agent Dispatcher (assigns to 8 agent types)
       │    ├── backend-eng → Codex/Claude
       │    ├── frontend-qa → Kimi/budget
-      │    └── research → Claude/premium
+      │    ├── research → Claude/premium
+      │    ├── architect → Codex/Claude
+      │    ├── tester → Kimi/budget
+      │    ├── reviewer → Codex/Claude
+      │    ├── optimizer → Kimi/budget
+      │    └── documenter → Kimi/budget
+      ├── Consensus Voter (multi-model tier voting)
       ├── Blackboard (SQLite shared state)
-      └── Completion Tracker (monitors, escalates)
+      ├── Completion Tracker (monitors, escalates)
+      └── Learner (routing history analysis)
 ```
+
+### Topologies
+
+| Topology | Pattern | Use For |
+|----------|---------|---------|
+| hierarchical | Red dispatches down (default) | Standard task decomposition |
+| ring | A→B→C sequential pipeline | research → draft → review → publish |
+| mesh | All agents work same task in parallel | A/B testing, consensus gathering |
+| star | Independent workers + hub synthesis | Divide-and-conquer with merge step |
 
 ### Task Lifecycle
 
@@ -146,13 +163,14 @@ claw-flow memory purge   # Remove expired entries
 ## CLI
 
 ```bash
-claw-flow route <task> [--tier auto|0|1|2] [--agent name]
+claw-flow route <task> [--tier auto|0|1|2] [--agent name] [--consensus]
 claw-flow classify <task>
-claw-flow swarm <task>
+claw-flow swarm <task> [--topology hierarchical|ring|mesh|star]
 claw-flow status
 claw-flow stats
 claw-flow log [count]
 claw-flow stalls
+claw-flow learn [--apply|--report]
 claw-flow memory {set|get|list|delete|sync|purge}
 claw-flow init
 claw-flow reset --confirm
@@ -167,11 +185,16 @@ Source the router in any OpenClaw skill script:
 source ~/.openclaw/skills/claw-flow/router.sh
 result=$(claw_route "your task here" --tier auto)
 result=$(claw_route "sensitive task" --tier 0 --agent research)
+result=$(claw_route "ambiguous task" --tier auto --consensus)
 ```
 
-Routing decisions integrate with self-improving-agent:
-- Escalations log to `.learnings/ERRORS.md`
-- Quality drops trigger routing rule updates
+### Learning Loop
+
+The `learn` command analyzes routing history to improve classification:
+- Identifies escalation patterns and tier mismatches
+- Suggests new keywords for `always_tier2` / `always_local`
+- Reports classifier accuracy and cost savings
+- `--apply` auto-updates `config.json` with suggestions
 
 ## Security Notes
 
