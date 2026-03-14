@@ -95,6 +95,17 @@ CREATE VIEW IF NOT EXISTS v_routing_stats AS
 
 SQL
 
+# ─── MIGRATIONS (safe to re-run) ───
+# v0.2: Add depends_on and topology columns to tasks
+if ! sqlite3 "${DB_PATH}" "PRAGMA table_info(tasks);" | grep -q 'depends_on'; then
+    sqlite3 "${DB_PATH}" "ALTER TABLE tasks ADD COLUMN depends_on TEXT;"
+    echo "  ↳ Added depends_on column to tasks"
+fi
+if ! sqlite3 "${DB_PATH}" "PRAGMA table_info(tasks);" | grep -q 'topology'; then
+    sqlite3 "${DB_PATH}" "ALTER TABLE tasks ADD COLUMN topology TEXT DEFAULT 'hierarchical';"
+    echo "  ↳ Added topology column to tasks"
+fi
+
 echo "✅ Blackboard initialized: ${DB_PATH}"
 echo ""
 echo "Tables created:"

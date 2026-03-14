@@ -24,6 +24,7 @@ source "${SKILL_DIR}/lib/classify.sh"
 source "${SKILL_DIR}/lib/dispatch.sh"
 source "${SKILL_DIR}/lib/memory-bridge.sh"
 source "${SKILL_DIR}/lib/monitor.sh"
+source "${SKILL_DIR}/lib/topologies.sh"
 source "${SKILL_DIR}/router.sh"
 
 show_banner() {
@@ -42,7 +43,8 @@ show_help() {
     echo "  classify <task>        Show which tier a task would route to"
     echo ""
     echo "Swarm:"
-    echo "  swarm <task>           Decompose task and dispatch to agents"
+    echo "  swarm <task> [--topology hierarchical|ring|mesh|star]"
+    echo "                         Decompose task and dispatch to agents"
     echo "  status                 Show active tasks and system health"
     echo "  stalls                 Detect and auto-escalate stalled tasks"
     echo ""
@@ -73,21 +75,56 @@ show_help() {
 # Swarm decomposition — auto-decompose via model, create subtasks, assign agents
 cmd_swarm() {
     local task="$1"
+    shift || true
+
+    # Parse --topology flag
+    local topology="hierarchical"
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --topology) topology="$2"; shift 2 ;;
+            *) shift ;;
+        esac
+    done
+
+    # Validate topology
+    case "$topology" in
+        hierarchical|ring|mesh|star) ;;
+        *) echo "ERROR: Unknown topology '$topology' (use: hierarchical, ring, mesh, star)" >&2; return 1 ;;
+    esac
+
     show_banner
     echo "📋 Decomposing task: ${task:0:80}..."
+    echo "🔗 Topology: ${topology}"
     echo ""
 
     # Create parent task
     local parent_id
     parent_id="swarm-$(date +%Y%m%d-%H%M%S)-$(head -c 3 /dev/urandom | xxd -p)"
 
-    sqlite3 "$DB" "INSERT INTO tasks 
-        (id, title, status, assigned_agent, model_tier)
-        VALUES ('$parent_id', 
+    sqlite3 "$DB" "INSERT INTO tasks
+        (id, title, status, assigned_agent, model_tier, topology)
+        VALUES ('$parent_id',
                 '$(echo "$task" | head -c 200 | sed "s/'/''/g")',
-                'running', 'red-orchestrator', 2);"
+                'running', 'red-orchestrator', 2, '$topology');"
 
-    log_event "$parent_id" "red-orchestrator" "swarm_start" "$task"
+    log_event "$parent_id" "red-orchestrator" "swarm_start" "topology=$topology task=$task"
+
+    # Mesh topology doesn't need decomposition — duplicates the task across agents
+    if [[ "$topology" == "mesh" ]]; then
+        echo "🧠 Mesh topology: dispatching same task to all agents..."
+        echo ""
+        local mesh_count
+        mesh_count=$(topology_mesh "$parent_id" "$task")
+        echo ""
+        echo "🔀 Swarm ${parent_id} ready with ${mesh_count} tasks (mesh)"
+        echo ""
+        sqlite3 -header -column "$DB" \
+            "SELECT id, title, assigned_agent as agent, model_tier as tier, status, depends_on
+             FROM tasks WHERE parent_id='$parent_id' ORDER BY id;"
+        echo ""
+        echo "Monitor: claw-flow status"
+        return 0
+    fi
 
     # ─── AUTO-DECOMPOSE via Tier 1 model ───
     local decompose_prompt="You are a task decomposer for a multi-agent AI system.
@@ -109,7 +146,7 @@ Task to decompose: ${task}"
     model=$(jq -r '.models.tier1.models[0]' "$CONFIG")
 
     echo "🧠 Asking ${model} to decompose..."
-    
+
     local raw_response
     raw_response=$(curl -s --max-time 90 "${ollama_url}/api/generate" \
         -d "$(jq -n --arg model "$model" --arg prompt "$decompose_prompt" \
@@ -118,7 +155,7 @@ Task to decompose: ${task}"
 
     local response_text
     response_text=$(echo "$raw_response" | jq -r '.response // empty')
-    
+
     # Fallback: some thinking models put content in .thinking instead of .response
     if [[ -z "$response_text" ]]; then
         response_text=$(echo "$raw_response" | jq -r '.thinking // empty')
@@ -173,51 +210,64 @@ except:
         return 0
     fi
 
-    # Parse subtasks and create in blackboard
+    # Dispatch based on topology
     local count
-    count=$(echo "$json_array" | jq 'length')
-    echo "📦 Got ${count} subtasks:"
+    case "$topology" in
+        ring)
+            echo "📦 Ring topology — sequential pipeline:"
+            echo ""
+            count=$(topology_ring "$parent_id" "$json_array")
+            ;;
+        star)
+            echo "📦 Star topology — hub-spoke:"
+            echo ""
+            count=$(topology_star "$parent_id" "$json_array")
+            ;;
+        hierarchical|*)
+            # Original hierarchical behavior
+            count=$(echo "$json_array" | jq 'length')
+            echo "📦 Got ${count} subtasks:"
+            echo ""
+
+            local i=0
+            while [[ $i -lt $count ]]; do
+                local sub_title sub_agent sub_tier sub_id
+                sub_title=$(echo "$json_array" | jq -r ".[$i].title")
+                sub_agent=$(echo "$json_array" | jq -r ".[$i].agent // \"backend-eng\"")
+                sub_id="${parent_id}-sub${i}"
+
+                sub_tier=$(classify_task "$sub_title")
+
+                sqlite3 "$DB" "INSERT INTO tasks
+                    (id, parent_id, title, assigned_agent, model_tier, status, topology)
+                    VALUES ('$sub_id', '$parent_id',
+                            '$(echo "$sub_title" | sed "s/'/''/g")',
+                            '$sub_agent', $sub_tier, 'pending', 'hierarchical');"
+
+                log_event "$sub_id" "$sub_agent" "subtask_created" "parent=$parent_id tier=$sub_tier"
+
+                local tier_label
+                case "$sub_tier" in
+                    0) tier_label="T0:local" ;;
+                    1) tier_label="T1:cloud" ;;
+                    2) tier_label="T2:premium" ;;
+                esac
+
+                echo "  ├── [$tier_label] $sub_title → $sub_agent"
+                i=$((i + 1))
+            done
+            ;;
+    esac
+
     echo ""
-
-    local i=0
-    while [[ $i -lt $count ]]; do
-        local sub_title sub_agent sub_tier sub_id
-        sub_title=$(echo "$json_array" | jq -r ".[$i].title")
-        sub_agent=$(echo "$json_array" | jq -r ".[$i].agent // \"backend-eng\"")
-        sub_id="${parent_id}-sub${i}"
-
-        # Classify each subtask for optimal tier
-        sub_tier=$(classify_task "$sub_title")
-
-        # Insert into blackboard
-        sqlite3 "$DB" "INSERT INTO tasks 
-            (id, parent_id, title, assigned_agent, model_tier, status)
-            VALUES ('$sub_id', '$parent_id',
-                    '$(echo "$sub_title" | sed "s/'/''/g")',
-                    '$sub_agent', $sub_tier, 'pending');"
-
-        log_event "$sub_id" "$sub_agent" "subtask_created" "parent=$parent_id tier=$sub_tier"
-
-        local tier_label
-        case "$sub_tier" in
-            0) tier_label="T0:local" ;;
-            1) tier_label="T1:cloud" ;;
-            2) tier_label="T2:premium" ;;
-        esac
-
-        echo "  ├── [$tier_label] $sub_title → $sub_agent"
-        i=$((i + 1))
-    done
-
-    echo ""
-    echo "🔀 Swarm ${parent_id} ready with ${count} subtasks"
+    echo "🔀 Swarm ${parent_id} ready with ${count} subtasks (${topology})"
     echo ""
     echo "Execute all pending subtasks:"
     echo "  for each: claw-flow route \"<title>\" --tier <N> --agent <name>"
     echo ""
     echo "Or let Red handle dispatch by reading the blackboard:"
     sqlite3 -header -column "$DB" \
-        "SELECT id, title, assigned_agent as agent, model_tier as tier, status 
+        "SELECT id, title, assigned_agent as agent, model_tier as tier, status, depends_on
          FROM tasks WHERE parent_id='$parent_id' ORDER BY id;"
     echo ""
     echo "Monitor: claw-flow status"
@@ -267,8 +317,8 @@ case "$cmd" in
         cmd_classify "$1"
         ;;
     swarm)
-        [[ $# -lt 1 ]] && { echo "Usage: claw-flow swarm <task>" >&2; exit 1; }
-        cmd_swarm "$1"
+        [[ $# -lt 1 ]] && { echo "Usage: claw-flow swarm <task> [--topology hierarchical|ring|mesh|star]" >&2; exit 1; }
+        cmd_swarm "$@"
         ;;
     status)
         show_status
