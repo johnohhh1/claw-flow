@@ -106,7 +106,18 @@ show_status() {
         echo "  ├── Ollama (${ollama_url}): ❌ Offline"
     fi
     echo "  ├── Tier 1 (cloud-proxy): via Ollama config"
-    echo "  └── Tier 2 (premium): OpenAI Codex / Claude API"
+    echo "  ├── Tier 2 (premium): OpenAI Codex / Claude API"
+    # Gateway connectivity
+    local gw_port
+    gw_port=$(jq -r '.gateway.port // 28443' "${HOME}/.openclaw/openclaw.json" 2>/dev/null)
+    local gw_url="${GATEWAY_WS_URL:-ws://127.0.0.1:${gw_port}}"
+    local gw_host
+    gw_host=$(echo "$gw_url" | sed 's|ws://||' | sed 's|wss://||')
+    if curl -s --max-time 2 "http://${gw_host}" >/dev/null 2>&1; then
+        echo "  └── Gateway (${gw_url}): ✅ Online (agent spawning enabled)"
+    else
+        echo "  └── Gateway (${gw_url}): ⚠️ Offline (spawn unavailable)"
+    fi
     echo ""
 }
 

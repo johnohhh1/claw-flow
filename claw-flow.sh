@@ -27,6 +27,7 @@ source "${SKILL_DIR}/lib/monitor.sh"
 source "${SKILL_DIR}/lib/topologies.sh"
 source "${SKILL_DIR}/lib/consensus.sh"
 source "${SKILL_DIR}/lib/learner.sh"
+source "${SKILL_DIR}/lib/gateway.sh"
 source "${SKILL_DIR}/router.sh"
 
 show_banner() {
@@ -47,6 +48,7 @@ show_help() {
     echo "Swarm:"
     echo "  swarm <task> [--topology hierarchical|ring|mesh|star]"
     echo "                         Decompose task and dispatch to agents"
+    echo "  spawn <agent> <task>   Spawn an agent session via gateway WS"
     echo "  status                 Show active tasks and system health"
     echo "  stalls                 Detect and auto-escalate stalled tasks"
     echo ""
@@ -64,6 +66,9 @@ show_help() {
     echo "  memory delete <k>      Delete shared state key"
     echo "  memory sync            Sync blackboard → MEMORY.md"
     echo "  memory purge           Remove expired entries"
+    echo ""
+    echo "Gateway:"
+    echo "  gateway status         Check gateway WS connectivity"
     echo ""
     echo "Admin:"
     echo "  init                   Initialize blackboard database"
@@ -329,6 +334,28 @@ case "$cmd" in
     swarm)
         [[ $# -lt 1 ]] && { echo "Usage: claw-flow swarm <task> [--topology hierarchical|ring|mesh|star]" >&2; exit 1; }
         cmd_swarm "$@"
+        ;;
+    spawn)
+        [[ $# -lt 2 ]] && { echo "Usage: claw-flow spawn <agent_id> <task>" >&2; exit 1; }
+        show_banner
+        echo "🚀 Spawning agent session: $1"
+        echo "📋 Task: ${2:0:80}..."
+        echo ""
+        _spawn_key=""
+        if _spawn_key=$(dispatch_to_agent "$1" "$2"); then
+            echo "✅ Session spawned: ${_spawn_key}"
+            echo ""
+            echo "Monitor: claw-flow status"
+        else
+            echo "❌ Spawn failed. Check gateway connectivity:"
+            echo "   claw-flow gateway status"
+        fi
+        ;;
+    gateway)
+        case "${1:-status}" in
+            status) gateway_status ;;
+            *) echo "Usage: claw-flow gateway status" ;;
+        esac
         ;;
     status)
         show_status
